@@ -1,0 +1,8 @@
+pgvhost
+
+This product follows a design from this project:
+
+- Neon (https://github.com/neondatabase/neon), Apache License 2.0: a proxy that gives
+  each client a cancel key of its own and maps it back to the database's.
+
+The licences of the Go modules built into the router are in THIRD_PARTY_LICENSES.

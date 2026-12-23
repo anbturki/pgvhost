@@ -1,0 +1,71 @@
+# A local stack: two Postgres servers that publish no port, and the router in front of both.
+name: pgvhost
+
+x-router: &router
+  image: pgvhost:local
+  pull_policy: never
+
+x-postgres: &postgres
+  image: postgres:18-alpine
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  shop-postgres:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_PASSWORD: local-only
+
+  blog-postgres:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: blog
+      POSTGRES_PASSWORD: local-only
+
+  certificate:
+    <<: *router
+    command: ["dev-cert", "/certs", "*.db.test"]
+    healthcheck:
+      disable: true
+    volumes:
+      - certs:/certs
+
+  router:
+    <<: *router
+    ports:
+      - "127.0.0.1:${PGVHOST_PORT:-3820}:5432"
+      - "127.0.0.1:${PGVHOST_METRICS_PORT:-3821}:9090"
+    volumes:
+      - ./examples/config:/etc/pgvhost:ro
+      - certs:/certs:ro
+    networks:
+      default:
+        aliases: [shop.db.test, blog.db.test, other.db.test]
+    restart: unless-stopped
+    stop_grace_period: 40s
+    depends_on:
+      certificate:
+        condition: service_completed_successfully
+      shop-postgres:
+        condition: service_healthy
+      blog-postgres:
+        condition: service_healthy
+
+  psql:
+    image: postgres:18-alpine
+    profiles: ["client"]
+    entrypoint: ["psql"]
+    environment:
+      PGUSER: postgres
+      PGPASSWORD: local-only
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /certs/ca.pem
+    volumes:
+      - certs:/certs:ro
+
+volumes:
+  certs:

@@ -1,0 +1,16 @@
+certificates:
+  - cert_file: /certs/cert.pem
+    key_file: /certs/key.pem
+
+routes:
+  - name: shop
+    hostnames: [shop.db.test]
+    upstream:
+      host: shop-postgres
+      tls: disable
+
+  - name: blog
+    hostnames: [blog.db.test]
+    upstream:
+      host: blog-postgres
+      tls: disable

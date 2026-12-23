@@ -1,0 +1,15 @@
+{
+  "name": "pgvhost-e2e",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 router.test.mts",
+    "typecheck": "tsc"
+  },
+  "type": "module",
+  "private": "true",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

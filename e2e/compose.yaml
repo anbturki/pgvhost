@@ -1,0 +1,112 @@
+# shop: no TLS behind the router. blog: TLS with a certificate of its own. vault: TLS with the
+# router's certificate.
+name: pgvhost-test
+
+x-router: &router
+  image: ${PGVHOST_IMAGE:-pgvhost:local}
+  pull_policy: never
+
+x-postgres: &postgres
+  image: ${PGVHOST_TEST_POSTGRES:-postgres:18-alpine}
+  environment: &login
+    POSTGRES_PASSWORD: test
+    POSTGRES_INITDB_ARGS: --no-sync
+  tmpfs: ["/var/lib/postgresql"]
+  volumes:
+    - certs:/certs:ro
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+    interval: 1s
+    timeout: 5s
+    retries: 120
+
+x-postgres-tls: &postgres-tls
+  <<: *postgres
+  depends_on:
+    router-certificate:
+      condition: service_completed_successfully
+    blog-certificate:
+      condition: service_completed_successfully
+  entrypoint:
+    - sh
+    - -c
+    - |
+      cp -r /certs/$$CERTIFICATE /tmp/tls && chown -R postgres /tmp/tls && chmod 600 /tmp/tls/key.pem
+      exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/tls/cert.pem -c ssl_key_file=/tmp/tls/key.pem
+
+services:
+  router-certificate:
+    <<: *router
+    command: ["dev-cert", "/certs/router", "*.db.test"]
+    healthcheck:
+      disable: true
+    volumes:
+      - certs:/certs
+
+  blog-certificate:
+    <<: *router
+    command: ["dev-cert", "/certs/blog", "blog.internal"]
+    healthcheck:
+      disable: true
+    volumes:
+      - certs:/certs
+
+  shop:
+    <<: *postgres
+    hostname: shop.internal
+
+  blog:
+    <<: *postgres-tls
+    environment:
+      <<: *login
+      CERTIFICATE: blog
+    networks:
+      default:
+        aliases: [blog.internal]
+
+  vault:
+    <<: *postgres-tls
+    environment:
+      <<: *login
+      CERTIFICATE: router
+    networks:
+      default:
+        aliases: [vault-upstream.db.test]
+
+  router:
+    <<: *router
+    environment:
+      PGVHOST_LOG_LEVEL: debug
+    ports:
+      - "127.0.0.1:${PGVHOST_TEST_PORT:-3826}:5432"
+      - "127.0.0.1:${PGVHOST_TEST_METRICS_PORT:-3827}:9090"
+    volumes:
+      - ./.work:/etc/pgvhost:ro
+      - certs:/certs:ro
+    networks:
+      default:
+        aliases: [shop.db.test, blog.db.test, vault.db.test, absent.db.test, stray.db.test]
+    stop_grace_period: 60s
+    depends_on:
+      shop:
+        condition: service_healthy
+      blog:
+        condition: service_healthy
+      vault:
+        condition: service_healthy
+
+  client:
+    image: ${PGVHOST_TEST_POSTGRES:-postgres:18-alpine}
+    entrypoint: ["sleep", "infinity"]
+    init: true
+    environment:
+      PGUSER: postgres
+      PGPASSWORD: test
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /certs/router/ca.pem
+      PGCONNECT_TIMEOUT: 30
+    volumes:
+      - certs:/certs:ro
+
+volumes:
+  certs:
