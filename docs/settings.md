@@ -47,10 +47,33 @@ These need a restart.
 
 | Command | What it does |
 |---|---|
+| `pgvhost setup` | Asks for a configuration, or takes it from flags, checks it and writes it. See [Setup](#setup) |
 | `pgvhost serve` | Runs the router |
 | `pgvhost check` | Checks the configuration, and warns of a host name no certificate covers |
 | `pgvhost healthcheck` | Exits 0 while the router beside it answers |
 | `pgvhost dev-cert <dir> <name>...` | Writes `cert.pem`, `key.pem` and the `ca.pem` that signed it, valid for a year, for local use. Never writes over a file |
+
+## Setup
+
+`pgvhost setup` writes the file `PGVHOST_CONFIG` names. It never writes over a file. Without flags it asks; with flags it asks nothing, and stops with an error when something is wrong:
+
+```bash
+pgvhost setup -domain db.example.com \
+  -database 'shop=postgres://10.0.0.11:5432/shop?sslmode=disable' \
+  -database 'blog=postgres://blog.internal.example.com' \
+  -cert fullchain.pem -key privkey.pem -port 5432
+```
+
+| Flag | Default | What it is |
+|---|---|---|
+| `-domain` | required | Each database is reached as `<name>.<domain>` |
+| `-database <name>=<url>` | required | A database, without a user or password. Can be given more than once. A database name in the URL sets `upstream.database`. `sslmode` is `verify-full` (the default) or `disable`, and `sslrootcert` sets `ca_file` |
+| `-cert`, `-key` | required | The certificate for those names, and its key. Files are looked up from the folder of the configuration |
+| `-dev-cert` | | In place of `-cert` and `-key`: makes a certificate for local use, in the folder `certs` |
+| `-port` | `5432` | The port for clients. It is not part of the file, so it is in the command that setup prints |
+| `-skip-database-check` | | Writes the file although a database does not answer |
+
+It asks each server whether it speaks Postgres, and with `verify-full` checks its certificate. It does not sign in, so it cannot tell whether a database of that name is there.
 
 ## Health and metrics
 

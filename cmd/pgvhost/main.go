@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net"
@@ -18,6 +19,7 @@ import (
 
 const usage = `usage: pgvhost <command>
 
+  setup                      ask for a configuration, check it and write it
   serve                      run the router
   check                      check the configuration and exit
   healthcheck                exit 0 while the router beside it answers
@@ -34,12 +36,17 @@ environment:
 const (
 	healthcheckTimeout = 3 * time.Second
 	exitUsage          = 2
+	defaultConfigPath  = "/etc/pgvhost/config.yaml"
 )
 
 var errUsage = errors.New("unknown command")
 
 func main() {
 	err := run(os.Args[1:])
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Print(setupUsage)
+		return
+	}
 	if errors.Is(err, errUsage) {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(exitUsage)
@@ -59,7 +66,7 @@ type environment struct {
 
 func readEnvironment() (environment, error) {
 	env := environment{
-		configPath:    variable("PGVHOST_CONFIG", "/etc/pgvhost/config.yaml"),
+		configPath:    variable("PGVHOST_CONFIG", defaultConfigPath),
 		listen:        variable("PGVHOST_LISTEN", ":5432"),
 		metricsListen: variable("PGVHOST_METRICS_LISTEN", ":9090"),
 	}
@@ -86,6 +93,8 @@ func run(args []string) error {
 	}
 	command, rest := args[0], args[1:]
 	switch {
+	case command == "setup":
+		return setup(env.configPath, rest)
 	case command == "serve" && len(rest) == 0:
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
