@@ -16,17 +16,11 @@ This project is provided as is. There is no promised support, response time or r
 
 ## Quickstart
 
-You need Docker with Compose. From this folder:
-
-Build the image.
+You need Git, and Docker with Compose. This starts two Postgres servers and the published image, `ghcr.io/anbturki/pgvhost:next`, in front of them.
 
 ```bash
-docker build -t pgvhost:local .
-```
-
-Start two Postgres servers and the router in front of them. The databases publish no port, and a certificate for `*.db.test` is made for you.
-
-```bash
+git clone https://github.com/anbturki/pgvhost.git
+cd pgvhost
 docker compose up -d --wait router
 ```
 
@@ -58,16 +52,26 @@ The router listens on `127.0.0.1:3820`, its metrics on `127.0.0.1:3821`. Edit `e
 docker compose --profile client down -v
 ```
 
+To run it on an image you built, `docker build -t pgvhost:local .` and set `PGVHOST_IMAGE=pgvhost:local`.
+
 ## Your own databases
 
 1. Point the names at the router in DNS. One wildcard record, `*.db.example.com`, covers them all.
 2. Get a certificate for those names, such as a wildcard one.
-3. Write `config.yaml`:
+3. In a new folder that holds the certificate, let `pgvhost setup` ask for the domain, the databases, the certificate and the port. It checks that each database answers and that the certificate fits the names, then writes `config.yaml` and prints the command that starts the router:
+
+```bash
+docker run --rm -it --pull always --user "$(id -u):$(id -g)" -v "$PWD:/etc/pgvhost" ghcr.io/anbturki/pgvhost:next setup
+```
+
+Inside a container `localhost` is the container. For a database on this machine give `host.docker.internal` as its host (on Linux add `--add-host host.docker.internal:host-gateway` to both commands), and for one in another container add the `--network` it is in. With the binary in place of Docker, name the file in `PGVHOST_CONFIG` and run `pgvhost setup`.
+
+[Every question has a flag](docs/settings.md#setup), so a script can do the same. What it writes looks like this, and you can edit it or write it yourself; `pgvhost check` tests a file:
 
 ```yaml
 certificates:
-  - cert_file: /certs/fullchain.pem
-    key_file: /certs/privkey.pem
+  - cert_file: /etc/pgvhost/fullchain.pem
+    key_file: /etc/pgvhost/privkey.pem
 
 routes:
   - name: shop
@@ -80,8 +84,6 @@ routes:
     upstream:
       host: blog.internal.example.com # TLS, and its certificate is verified
 ```
-
-4. Run the image, `ghcr.io/anbturki/pgvhost:next`, with the file at `/etc/pgvhost/config.yaml`, or the binary with `PGVHOST_CONFIG`. `pgvhost check` tests a file first.
 
 Then connect as to any Postgres server:
 

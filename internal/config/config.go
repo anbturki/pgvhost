@@ -59,33 +59,34 @@ type Config struct {
 	Fingerprint [sha256.Size]byte
 }
 
-type fileShape struct {
-	HandshakeTimeout time.Duration `yaml:"handshake_timeout"`
-	DrainTimeout     time.Duration `yaml:"drain_timeout"`
-	MaxSessions      int           `yaml:"max_sessions"`
-	Certificates     []certShape   `yaml:"certificates"`
-	Routes           []routeShape  `yaml:"routes"`
+// File is the shape of the configuration file.
+type File struct {
+	HandshakeTimeout time.Duration `yaml:"handshake_timeout,omitempty"`
+	DrainTimeout     time.Duration `yaml:"drain_timeout,omitempty"`
+	MaxSessions      int           `yaml:"max_sessions,omitempty"`
+	Certificates     []Certificate `yaml:"certificates,omitempty"`
+	Routes           []Route       `yaml:"routes,omitempty"`
 }
 
-type certShape struct {
-	CertFile string `yaml:"cert_file"`
-	KeyFile  string `yaml:"key_file"`
+type Certificate struct {
+	CertFile string `yaml:"cert_file,omitempty"`
+	KeyFile  string `yaml:"key_file,omitempty"`
 }
 
-type routeShape struct {
-	Name        string        `yaml:"name"`
-	Hostnames   []string      `yaml:"hostnames"`
-	MaxSessions int           `yaml:"max_sessions"`
-	Upstream    upstreamShape `yaml:"upstream"`
+type Route struct {
+	Name        string   `yaml:"name,omitempty"`
+	Hostnames   []string `yaml:"hostnames,omitempty"`
+	MaxSessions int      `yaml:"max_sessions,omitempty"`
+	Upstream    Upstream `yaml:"upstream,omitempty"`
 }
 
-type upstreamShape struct {
-	Host       string `yaml:"host"`
-	Port       uint16 `yaml:"port"`
-	Database   string `yaml:"database"`
-	TLS        string `yaml:"tls"`
-	CAFile     string `yaml:"ca_file"`
-	ServerName string `yaml:"server_name"`
+type Upstream struct {
+	Host       string `yaml:"host,omitempty"`
+	Port       uint16 `yaml:"port,omitempty"`
+	Database   string `yaml:"database,omitempty"`
+	TLS        string `yaml:"tls,omitempty"`
+	CAFile     string `yaml:"ca_file,omitempty"`
+	ServerName string `yaml:"server_name,omitempty"`
 }
 
 // Load reads and checks everything. The fingerprint is set even when the error is not nil, so
@@ -95,6 +96,13 @@ func Load(path string) (Config, error) {
 	config := r.load(path)
 	config.Fingerprint = sha256.Sum256(r.seen.Bytes())
 	return config, errors.Join(r.problems...)
+}
+
+// CheckRoutes reads the routes, and the authorities they name, as Load does.
+func CheckRoutes(routes []Route) ([]router.Route, error) {
+	r := &reader{}
+	checked := r.routes(routes)
+	return checked, errors.Join(r.problems...)
 }
 
 type reader struct {
@@ -126,7 +134,7 @@ func (r *reader) load(path string) Config {
 	if len(r.problems) > 0 {
 		return Config{}
 	}
-	shape := fileShape{HandshakeTimeout: defaultHandshakeTimeout, DrainTimeout: defaultDrainTimeout, MaxSessions: defaultMaxSessions}
+	shape := File{HandshakeTimeout: defaultHandshakeTimeout, DrainTimeout: defaultDrainTimeout, MaxSessions: defaultMaxSessions}
 	decoder := yaml.NewDecoder(bytes.NewReader(content))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&shape); err != nil && !errors.Is(err, io.EOF) {
@@ -161,7 +169,7 @@ func (r *reader) bounds(where string, value, most time.Duration) {
 	}
 }
 
-func (r *reader) certificates(shapes []certShape) []tls.Certificate {
+func (r *reader) certificates(shapes []Certificate) []tls.Certificate {
 	if len(shapes) == 0 {
 		r.refuse("certificates", "at least one is required")
 	}
@@ -183,7 +191,7 @@ func (r *reader) certificates(shapes []certShape) []tls.Certificate {
 	return certificates
 }
 
-func (r *reader) routes(shapes []routeShape) []router.Route {
+func (r *reader) routes(shapes []Route) []router.Route {
 	var routes []router.Route
 	names := map[string]bool{}
 	hostnames := map[string]bool{}
@@ -218,7 +226,7 @@ func (r *reader) routes(shapes []routeShape) []router.Route {
 	return routes
 }
 
-func (r *reader) upstream(where string, shape upstreamShape) router.Upstream {
+func (r *reader) upstream(where string, shape Upstream) router.Upstream {
 	if shape.Host == "" {
 		r.refuse(where+".host", "is required")
 	}

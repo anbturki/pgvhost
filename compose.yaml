@@ -2,8 +2,7 @@
 name: pgvhost
 
 x-router: &router
-  image: pgvhost:local
-  pull_policy: never
+  image: ${PGVHOST_IMAGE:-ghcr.io/anbturki/pgvhost:next}
 
 x-postgres: &postgres
   image: postgres:18-alpine

@@ -1,7 +1,7 @@
 {
   "name": "pgvhost-e2e",
   "scripts": {
-    "test": "node --test --test-concurrency=1 router.test.mts",
+    "test": "node --test --test-concurrency=1 router.test.mts setup.test.mts",
     "typecheck": "tsc"
   },
   "type": "module",
